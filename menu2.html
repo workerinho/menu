@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>قائمة مأكولات برشلونة</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+body { font-family: "Tahoma", sans-serif; background: #f5f5f5; padding: 20px; }
+h1 { text-align: center; margin-bottom: 20px; }
+#searchBox { width: 100%; padding: 12px; font-size: 18px; margin-bottom: 25px; border-radius: 8px; border: 1px solid #ccc; }
+#categories { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 20px; margin-bottom: 30px; }
+.category-card { background: #007BFF; color: #fff; padding: 25px; border-radius: 12px; text-align: center; font-size: 20px; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.1); transition: transform 0.2s, background 0.2s; }
+.category-card:hover { transform: translateY(-5px); background: #0056b3; }
+#items { display: flex; flex-direction: column; }
+.menu-item { background: #fff; padding: 15px; margin: 10px 0; border-radius: 8px; display: flex; align-items: center; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+.menu-item img { width: 90px; height: 90px; margin-left: 15px; border-radius: 8px; object-fit: cover; }
+.menu-item-details { flex: 1; }
+.menu-item-title { font-size: 1.3em; margin: 0; color: #222; }
+.menu-item-desc { color: #555; margin: 5px 0; }
+.menu-item-price { color: #007BFF; font-weight: bold; }
+.back-button { margin: 15px 0; padding: 10px 15px; background: #555; color: #fff; border-radius: 6px; cursor: pointer; display: inline-block; }
+.back-button:hover { background: #333; }
+</style>
+</head>
+<body>
+<h1>🍴 قائمة مأكولات برشلونة</h1>
+<input type="text" id="searchBox" placeholder="ابحث عن أي طبق...">
+<div id="categories"></div>
+<div id="items"></div>
+
+<script>
+const csvUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ9gA8VkJ3P9ivd8DqvzZu5F9WL8ddlxqJii3qutttx2Nr44LOGrQgY48oF7Ij4XyGOrjSoKj8AA6RD/pub?gid=0&single=true&output=csv";
+const proxy = "https://api.allorigins.win/raw?url=" + encodeURIComponent(csvUrl);
+
+let menuData = [];
+let currentCategory = ""; // القسم الحالي، فارغ في الصفحة الرئيسية
+
+// تحميل البيانات
+fetch(proxy)
+  .then(res => res.text())
+  .then(csvText => {
+    const parsed = Papa.parse(csvText, { header: true, skipEmptyLines: true, dynamicTyping: true });
+    menuData = parsed.data;
+    renderCategories(menuData); // الصفحة الرئيسية: عرض الأقسام فقط
+    setupSearch();
+  })
+  .catch(err => {
+    document.body.innerHTML = "<p>⚠️ حدث خطأ أثناء تحميل قائمة الطعام.</p>";
+    console.error(err);
+  });
+
+// عرض الأقسام كبطاقات كبيرة
+function renderCategories(data) {
+  const categories = [...new Set(data.map(d => d["القسم"]))];
+  const categoriesDiv = document.getElementById("categories");
+  categoriesDiv.innerHTML = "";
+  document.getElementById("items").innerHTML = "";
+  currentCategory = ""; // في الصفحة الرئيسية
+
+  categories.forEach(cat => {
+    const card = document.createElement("div");
+    card.className = "category-card";
+    card.textContent = cat;
+    card.onclick = () => showItemsByCategory(cat);
+    categoriesDiv.appendChild(card);
+  });
+}
+
+// عرض أطباق القسم
+function showItemsByCategory(category, searchTerm = "") {
+  currentCategory = category;
+  const categoriesDiv = document.getElementById("categories");
+  const itemsDiv = document.getElementById("items");
+  categoriesDiv.innerHTML = ""; // اخفاء الأقسام عند عرض الأطباق
+  itemsDiv.innerHTML = "";
+
+  const filtered = menuData.filter(d => d["القسم"] === category && (!searchTerm || d["اسم الطبق"].toLowerCase().includes(searchTerm.toLowerCase())));
+
+  if (filtered.length === 0) {
+    itemsDiv.textContent = "لا توجد أطباق مطابقة.";
+    return;
+  }
+
+  // زر الرجوع للصفحة الرئيسية
+  const backBtn = document.createElement("div");
+  backBtn.className = "back-button";
+  backBtn.textContent = "⬅ العودة للأقسام";
+  backBtn.onclick = () => renderCategories(menuData);
+  itemsDiv.appendChild(backBtn);
+
+  filtered.forEach(item => {
+    const name = item["اسم الطبق"] || "";
+    const desc = item["وصف الطبق"] || "";
+    const price = item["السعر"] || "";
+    const img = item["رابط الصورة"] || "https://via.placeholder.com/90";
+    const note = item["ملاحظات إضافية"] || "";
+
+    const div = document.createElement("div");
+    div.className = "menu-item";
+    div.innerHTML = `
+      <img src="${img}" alt="${name}">
+      <div class="menu-item-details">
+        <p class="menu-item-title">${name}${note ? " — " + note : ""}</p>
+        <p class="menu-item-desc">${desc}</p>
+        <p class="menu-item-price">${price}</p>
+      </div>
+    `;
+    itemsDiv.appendChild(div);
+  });
+}
+
+// إعداد البحث الشامل
+function setupSearch() {
+  const searchBox = document.getElementById("searchBox");
+  searchBox.addEventListener("input", e => {
+    const term = e.target.value.toLowerCase();
+    if (!term) {
+      renderCategories(menuData);
+      return;
+    }
+
+    // البحث في كل الأطباق
+    const found = menuData.filter(d => d["اسم الطبق"].toLowerCase().includes(term));
+
+    if (found.length === 0) {
+      document.getElementById("categories").innerHTML = "";
+      document.getElementById("items").innerHTML = "لا توجد أطباق مطابقة.";
+      return;
+    }
+
+    // نعرض القسم الذي يحتوي الطبق الأول ونتخلص من الأقسام الأخرى
+    const firstCategory = found[0]["القسم"];
+    showItemsByCategory(firstCategory, term);
+  });
+}
+</script>
+</body>
+</html>
